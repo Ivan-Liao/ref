@@ -43,6 +43,7 @@ git commit --amend -m "Update notes and add extra"
 git reset --soft HEAD~1    # changes stay staged
 git reset HEAD~1           # (mixed) changes stay in working dir, unstaged
 git reset --hard HEAD~1    # Throw away a local commit and changes entirely
+git reset --hard           # Throw away local changes entirely
 
 git restore --source=HEAD~1 --staged <file> # soft reset equivalent on specific file
 git restore --source=<commit-hash> <file> # hard reset equivalent on specific file
@@ -55,7 +56,15 @@ git log --oneline
 ```
 
 # Exercise 6 Stash work
+git stash list             # lists all stashes
+git stash                  # creates stash with generic message (careful can look like a duplicate if same commit and same hash)
+git stash push -m '<message>' # create stash with custom message
+git stash pop stash@{<x>}  # pops stash with index x
+git stash pop              # pops stash with index 0
+git stash apply            # safer alternative to pop, keeps stash in stash list
+git stash drop
 
+# Exercise 7 cherry pick
 
 # Low Priority
 1. Line level changes unstaged / before git add
