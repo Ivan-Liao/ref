@@ -1,0 +1,14 @@
+.alter-merge table TABLE_NAME policy retention softdelete = 90d
+
+.show tables
+| where TableName startswith "raw_"
+    or TableName startswith "stg_"
+| project TableName,
+    RetentionCommand = strcat(
+        ".alter-merge table ",
+        TableName,
+        " policy retention softdelete = 90d"
+    )
+| sort by TableName asc
+
+.show table raw_ordered policy retention
