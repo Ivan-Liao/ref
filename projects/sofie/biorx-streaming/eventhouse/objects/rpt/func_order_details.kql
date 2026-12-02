@@ -207,8 +207,9 @@ let orderedredirect_sent =
 let orderedredirect_received =
     redirect_location_map
     | project
-        received_ordered_id = ordered_id,
-        exchanged_id,
+        source_ordered_id = ordered_id,
+        source_location_guid = location_guid,
+        received_ordered_id = exchanged_id,
         received_location_guid = target_location_guid;
 
     // Reuse the location dataset for redirect locations.
@@ -387,7 +388,7 @@ let orderedredirect_received =
         $left.location_guid == $right.sent_location_guid
 
     | join kind=leftouter orderedredirect_received on
-        $left.ordered_id == $right.exchanged_id,
+        $left.ordered_id == $right.received_ordered_id,
         $left.location_guid == $right.received_location_guid
 
     | join kind=leftouter ordered_link_redirect_sent on
@@ -395,8 +396,8 @@ let orderedredirect_received =
         $left.sent_target_location_guid == $right.link_redirect_sent_location_guid
 
     | join kind=leftouter ordered_link_redirect_received on
-        $left.received_ordered_id == $right.link_redirect_received_ordered_id,
-        $left.received_location_guid == $right.link_redirect_received_location_guid
+        $left.source_ordered_id == $right.link_redirect_received_ordered_id,
+        $left.source_location_guid == $right.link_redirect_received_location_guid
 
     | lookup kind=leftouter redirect_received_sites
         on link_redirect_received_location_guid
@@ -456,15 +457,12 @@ let orderedredirect_received =
             calibration_date + calibration_time
         )
 
-    | extend final_redirect_ordered_id = case(
-        order_status == "Redirected Received Shipped",
-            received_ordered_id,
-        order_status == "Redirected Sent Shipped",
-            sent_exchanged_id,
-        order_status == "Redirected Received Delivered",
-            received_ordered_id,
-        long(null)
-    )
+    | extend final_redirect_ordered_id =
+        coalesce(
+            source_ordered_id,
+            sent_exchanged_id
+        )
+
 
     // Compare complete calibration datetimes rather than
     // comparing time components alone.
