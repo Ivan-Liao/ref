@@ -131,7 +131,10 @@ func_order_details(
 
 
     // ------------------------------------------------------------
-    // 3. REDIRECT DATASETS
+    // 3. REDIRECT DATASETS 
+    // orderedredirect...
+    // source pharmacy: ordered_id, location_guid
+    // target pharmacy: exchanged_id, facility_name 
     // ------------------------------------------------------------
 
     // Read and project the ordered dataset once for both redirect
@@ -164,19 +167,49 @@ func_order_details(
         materialized_view('mv_orderedredirect_latest')
         | project
             ordered_id,
-            exchanged_id;
+            location_guid,
+            exchanged_id,
+            facility_name;
 
-    let orderedredirect_sent =
+    let redirect_location_map =
         ordered_redirects
-        | project
-            sent_ordered_id = ordered_id,
-            sent_exchanged_id = exchanged_id;
+        | extend target_location_name = case(
+            facility_name =~ "SOFIE of Totowa",         "NJ3 Totowa",
+            facility_name =~ "SOFIE of Somerset",       "NJ2 Somerset",
+            facility_name =~ "SOFIE of Morgantown",     "WV2 Morgantown",
+            facility_name =~ "SOFIE of Dallas",         "SOFIE of Dallas",
+            facility_name =~ "SOFIE of Albany",         "NY1 Albany",
+            facility_name =~ "SOFIE of Haverhill",      "MA1 Haverhill",
+            facility_name =~ "SOFIE of Houston",        "SOFIE of Houston",
+            facility_name =~ "SOFIE of Sterling",       "Sterling",
+            facility_name =~ "SOFIE of Kansas City",    "MO1 Kansas City",
+            facility_name =~ "SOFIE of Romeoville",     "Sofie of Romeoville",
+            facility_name =~ "SOFIE of Oakwood Village","SOFIE of Oakwood",
+            facility_name =~ "SOFIE of Decatur",        "SOFIE of Decatur",
+            ""
+        )
+        | lookup kind=leftouter (
+            sites
+            | project
+                target_location_guid = location_guid,
+                target_location_name = location_name
+        ) on target_location_name;
 
-    let orderedredirect_received =
-        ordered_redirects
-        | project
-            received_ordered_id = ordered_id,
-            exchanged_id;
+let orderedredirect_sent =
+    redirect_location_map
+    | project
+        sent_ordered_id = ordered_id,
+        sent_exchanged_id = exchanged_id,
+        sent_location_guid = location_guid,
+        sent_target_location_guid = target_location_guid,
+        sent_facility_name_from_redirect = facility_name;
+
+let orderedredirect_received =
+    redirect_location_map
+    | project
+        received_ordered_id = ordered_id,
+        exchanged_id,
+        received_location_guid = target_location_guid;
 
     // Reuse the location dataset for redirect locations.
 
@@ -307,8 +340,9 @@ func_order_details(
 
     orders_base
     // Recalibration information
-    | join kind=leftouter (recal_info) on ordered_id
-    | project-away ordered_id1
+    | join kind=leftouter (recal_info) on
+        ordered_id,
+        location_guid
 
     | extend
         is_recalibrated_same_day =
@@ -349,16 +383,20 @@ func_order_details(
     // ------------------------------------------------------------
 
     | join kind=leftouter orderedredirect_sent on
-        $left.ordered_id == $right.sent_ordered_id
+        $left.ordered_id == $right.sent_ordered_id,
+        $left.location_guid == $right.sent_location_guid
 
     | join kind=leftouter orderedredirect_received on
-        $left.ordered_id == $right.exchanged_id
+        $left.ordered_id == $right.exchanged_id,
+        $left.location_guid == $right.received_location_guid
 
     | join kind=leftouter ordered_link_redirect_sent on
-        $left.sent_exchanged_id == $right.link_redirect_sent_ordered_id
+        $left.sent_exchanged_id == $right.link_redirect_sent_ordered_id,
+        $left.sent_target_location_guid == $right.link_redirect_sent_location_guid
 
     | join kind=leftouter ordered_link_redirect_received on
-        $left.received_ordered_id == $right.link_redirect_received_ordered_id
+        $left.received_ordered_id == $right.link_redirect_received_ordered_id,
+        $left.received_location_guid == $right.link_redirect_received_location_guid
 
     | lookup kind=leftouter redirect_received_sites
         on link_redirect_received_location_guid
